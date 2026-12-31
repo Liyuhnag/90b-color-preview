@@ -1,0 +1,17 @@
+{
+  "name": "model-color-preview",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "node server.js",
+    "start": "node server.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@google-cloud/storage": "^9.1.0"
+  }
+}
