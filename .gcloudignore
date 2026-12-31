@@ -1,7 +1,7 @@
 .git/
-node_modules/
 .env
 .env.*
 data/
 dist/
+test/
 .DS_Store

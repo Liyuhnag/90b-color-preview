@@ -178,6 +178,7 @@ export function makeServer({ storage, password, cloudNeedsBucket = false }) {
         });
         const config = validateConfig(parseJSON(form.get('config')));
         const file = form.get('file');
+        const previous = await current();
         let id;
         if (file) {
           check(/\.glb$/i.test(file.name), '请选择 GLB 文件');
@@ -188,7 +189,7 @@ export function makeServer({ storage, password, cloudNeedsBucket = false }) {
         } else if (form.get('sample') === '90b') {
           id = '90b';
         } else {
-          id = (await current()).id;
+          id = previous.id;
           check(id === form.get('id'), '线上模型已更换，请刷新页面', 409);
         }
         if (id === '90b') {
@@ -199,6 +200,11 @@ export function makeServer({ storage, password, cloudNeedsBucket = false }) {
         }
         const published = { ...config, id, updatedAt: new Date().toISOString() };
         await storage.write('published.json', JSON.stringify(published));
+        if (previous.id && previous.id !== '90b' && previous.id !== id && storage.remove) {
+          await storage.remove(previous.id + '.glb').catch((error) => {
+            console.warn('清理旧模型失败:', error);
+          });
+        }
         return send(published);
       }
       if (req.method === 'GET') {
@@ -229,13 +235,31 @@ export function makeServer({ storage, password, cloudNeedsBucket = false }) {
 
 if (resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   if (existsSync('.env')) process.loadEnvFile();
-  const { PORT = 3000, ADMIN_PASSWORD, MODEL_BUCKET, DATA_DIR = 'data', K_SERVICE } = process.env;
+  const {
+    PORT = 3000,
+    ADMIN_PASSWORD,
+    MODEL_BUCKET,
+    FIRESTORE_DATABASE,
+    STORAGE_BACKEND,
+    DATA_DIR = 'data',
+    K_SERVICE,
+  } = process.env;
   const password = ADMIN_PASSWORD?.trim().length >= 12 ? ADMIN_PASSWORD : null;
   if (!password) console.warn('未设置至少 12 位的 ADMIN_PASSWORD，管理入口已关闭。');
-  const storage = await createStorage({ bucket: MODEL_BUCKET, directory: DATA_DIR });
-  makeServer({ storage, password, cloudNeedsBucket: !!K_SERVICE && !MODEL_BUCKET }).listen(
-    Number(PORT),
-    '0.0.0.0',
-    () => console.log('http://localhost:' + PORT),
-  );
+  const useFirestore =
+    !MODEL_BUCKET &&
+    (STORAGE_BACKEND === 'firestore' ||
+      !!FIRESTORE_DATABASE ||
+      (!!K_SERVICE && STORAGE_BACKEND !== 'local'));
+  const storage = await createStorage({
+    bucket: MODEL_BUCKET,
+    firestore: useFirestore,
+    firestoreDatabase: FIRESTORE_DATABASE,
+    directory: DATA_DIR,
+  });
+  makeServer({
+    storage,
+    password,
+    cloudNeedsBucket: !!K_SERVICE && !MODEL_BUCKET && !useFirestore,
+  }).listen(Number(PORT), '0.0.0.0', () => console.log('http://localhost:' + PORT));
 }
